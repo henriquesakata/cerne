@@ -184,7 +184,7 @@ func FormatRoastReport(rep RoastReport) string {
 // persona, failures marked as partial rather than dropped.
 func formatRoast(rep RoastReport, heading, preamble string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s — %s (%s)\n\n", heading, rep.Title, rep.FeatureID)
+	fmt.Fprintf(&b, "# %s — %s (%s)\n\n", heading, oneLine(rep.Title), rep.FeatureID)
 	b.WriteString(preamble + "\n\n")
 	if !rep.At.IsZero() {
 		fmt.Fprintf(&b, "Rodada: %s", rep.At.Format(time.RFC3339))

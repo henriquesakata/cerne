@@ -105,7 +105,7 @@ A finding names who attacks, where they get in and what they gain. Without that 
 
 ### Approval by the critic's round
 
-Under `gates.approve = review`, the default, an `approve` on the current text approves a feature or epic in that same write, when a person asked for it, it is not on hold and no impediment is left; the answer lists what is missing otherwise. After both verdicts on one text, or 3 rounds asking for changes, a person decides. A card on hold (`--hold` at creation, `cerne feature set <id> --hold on --reason "<why>"`) is approved by no agent until a person releases it.
+Under `gates.approve = review`, the default, an `approve` on the current text approves a feature or epic in that same write, when a person asked for it, it is not on hold, no impediment is left and the critic answered `--reversible yes --structural no` (`cerne guide "approval by impact"`); the answer lists what is missing otherwise. After both verdicts on one text, 3 rounds asking for changes, or a change that cannot be undone or is structural, a person decides. A card on hold (`--hold` at creation, `cerne feature set <id> --hold on --reason "<why>"`) is approved by no agent until a person releases it.
 
 ### Editing an approved spec
 

@@ -29,10 +29,14 @@ func humanCard(t *testing.T, projDir, verb, title, body string, args ...string) 
 	return newCardID.FindString(out)
 }
 
-// round records a review round and returns what the command printed.
+// round records a review round and returns what the command printed; an
+// approve carries the answers that let the review approve (F-0831).
 func round(t *testing.T, projDir, id, verdict string, more ...string) string {
 	t.Helper()
 	args := append([]string{"spec", "review", id, "--verdict", verdict, "--file", writeBodyFile(t, "findings\n"), "--dir", projDir}, more...)
+	if verdict == "approve" {
+		args = append(args, canUndo...)
+	}
 	out, err := execCerne(t, args...)
 	if err != nil {
 		t.Fatalf("spec review %s: %v\n%s", id, err, out)

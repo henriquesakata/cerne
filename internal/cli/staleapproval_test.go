@@ -71,10 +71,10 @@ func section(out, header string) string {
 }
 
 // TestNextStaleApproval (F-0318 crit. 10): next never lists a stale approval
-// under READY TO START, whose action is the start it refuses. It gets its own
-// section, with the human gates, naming the re-approve, and keeps the
-// per-feature stale line — not repeated among the debts. --json mirrors it as
-// its own queue, each feature carrying approval_stale.
+// under READY TO START, whose action is the start it refuses. A person's one is
+// in WAITING FOR YOU (F-0831), saying once that the spec changed, with the
+// re-approve command — not repeated among the debts. --json mirrors it there,
+// carrying approval_stale.
 func TestNextStaleApproval(t *testing.T) {
 	projDir := staleFixture(t)
 	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
@@ -87,15 +87,13 @@ func TestNextStaleApproval(t *testing.T) {
 	if !strings.Contains(ready, "READY TO START (1)") || !strings.Contains(ready, "F-0002") || strings.Contains(ready, "F-0001") {
 		t.Fatalf("READY TO START must hold F-0002 only:\n%s", out)
 	}
-	waiting := section(out, "WAITING FOR RE-APPROVAL")
-	if !strings.Contains(waiting, "WAITING FOR RE-APPROVAL (1)") || !strings.Contains(waiting, "cerne feature approve <id>") ||
-		!strings.Contains(waiting, "F-0001") || !strings.Contains(waiting, staleLine) {
-		t.Fatalf("no WAITING FOR RE-APPROVAL section holding F-0001 with its stale line:\n%s", out)
+	// F-0831 crit. 12: a stale approval that is a person's is in their group.
+	waiting := section(out, "WAITING FOR YOU")
+	if !strings.Contains(waiting, "WAITING FOR YOU (1)") || !strings.Contains(waiting, "run: cerne feature approve F-0001") ||
+		!strings.Contains(waiting, "F-0001") || !strings.Contains(waiting, "the spec changed since approval") {
+		t.Fatalf("no WAITING FOR YOU section holding F-0001 as stale, with its command:\n%s", out)
 	}
-	if strings.Index(out, "READY TO START") > strings.Index(out, "WAITING FOR RE-APPROVAL") {
-		t.Fatalf("the re-approval section belongs with the human gates, after READY TO START:\n%s", out)
-	}
-	if strings.Count(out, "approval: stale") != 1 || strings.Contains(out, "SPEC-CHANGED-AFTER-APPROVAL") {
+	if strings.Count(out, "the spec changed since approval") != 1 || strings.Contains(out, "SPEC-CHANGED-AFTER-APPROVAL") {
 		t.Fatalf("the stale approval must be said once, on its line:\n%s", out)
 	}
 
@@ -112,18 +110,26 @@ func TestNextStaleApproval(t *testing.T) {
 				ApprovalStale bool   `json:"approval_stale"`
 			} `json:"features"`
 		} `json:"groups"`
+		WaitingForYou []struct {
+			ID            string `json:"id"`
+			State         string `json:"state"`
+			ApprovalStale bool   `json:"approval_stale"`
+		} `json:"waiting_for_you"`
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("next --json: %v\n%s", err, out)
 	}
 	byQueue := map[string][]string{}
+	for _, f := range got.WaitingForYou {
+		byQueue["waiting_for_you"] = append(byQueue["waiting_for_you"], fmt.Sprintf("%s:%s:%v", f.ID, strings.ToLower(f.State), f.ApprovalStale))
+	}
 	for _, g := range got.Groups {
 		for _, f := range g.Features {
 			byQueue[g.Queue] = append(byQueue[g.Queue], fmt.Sprintf("%s:%s:%v", f.ID, g.State, f.ApprovalStale))
 		}
 	}
-	if fmt.Sprint(byQueue["ready_to_start"]) != "[F-0002:approved:false]" || fmt.Sprint(byQueue["awaiting_reapproval"]) != "[F-0001:approved:true]" {
-		t.Fatalf("queues = %v, want ready_to_start [F-0002] and awaiting_reapproval [F-0001 stale]:\n%s", byQueue, out)
+	if fmt.Sprint(byQueue["ready_to_start"]) != "[F-0002:approved:false]" || fmt.Sprint(byQueue["waiting_for_you"]) != "[F-0001:approved:true]" || len(byQueue["awaiting_reapproval"]) != 0 {
+		t.Fatalf("queues = %v, want ready_to_start [F-0002] and waiting_for_you [F-0001 stale]:\n%s", byQueue, out)
 	}
 }
 

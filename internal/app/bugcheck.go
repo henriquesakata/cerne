@@ -65,6 +65,12 @@ func trackerOwns(projDir string, f store.Feature) bool {
 
 // RouteBug says who decides candidate bug f and, past the plain check, why.
 func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error) {
+	return routeBug(repoDir, projDir, f, func() ([]map[string]string, error) { return bugChecks(repoDir, f.ID) })
+}
+
+// routeBug is RouteBug with the checks of f read by checks, only where the
+// route needs them.
+func routeBug(repoDir, projDir string, f store.Feature, checks func() ([]map[string]string, error)) (BugRoute, string, error) {
 	if !domain.IsBugID(f.ID) || f.State != domain.StateCandidate || !BugCheckOn(projDir) {
 		return BugRouteNone, "", nil
 	}
@@ -74,7 +80,11 @@ func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error
 	if f.ApprovalUndone {
 		return BugRoutePerson, "its approval was undone, so a person decides", nil
 	}
-	return routeByChecks(repoDir, f.ID)
+	recorded, err := checks()
+	if err != nil {
+		return BugRouteNone, "", err
+	}
+	return routeByChecks(repoDir, f.ID, recorded)
 }
 
 // bugChecks are the payloads of bug id's checks, oldest first.
@@ -83,13 +93,18 @@ func bugChecks(repoDir, id string) ([]map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return checksIn(evs, id), nil
+}
+
+// checksIn are the payloads of bug id's checks among evs, oldest first.
+func checksIn(evs []domain.Event, id string) []map[string]string {
 	var out []map[string]string
 	for _, ev := range evs {
-		if ev.EntityID == id {
+		if ev.EntityID == id && ev.Type == eventBugChecked {
 			out = append(out, ev.Payload)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // reportDigest is the fingerprint of the bug report, which is its spec.

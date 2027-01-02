@@ -9,6 +9,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Upgrading
+
+- **A test mark in an always skipped test no longer proves a criterion.** For a card started after
+  this release, `cerne lint`, `cerne feature complete`, the acceptance by risk and the epic coverage
+  treat the criterion (or the bug) as untested and name the file and line of the mark: turn the test
+  on, or mark one that runs. Always skipped means declared skipped (`it.skip`, `xit`, `it.todo`,
+  `describe.skip` and the like, `pytest.mark.skip`, `unittest.skip`) or skipping as its first
+  statement (`test.skip()`, `pytest.skip`, `self.skipTest`, Go's `t.Skip`). A conditional skip and
+  every other language count as before, and so does a card started earlier.
+
 ### Added
 
 - **The delivery's critic sees where the diff loosened the tests.** `cerne gauntlet artifact` now
@@ -17,6 +27,26 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   20. It is a text search over Go, JavaScript, TypeScript and Python: each item is a place to look,
   not a defect, and one the critic reports gets a disposition like any other finding. The project's
   `test_patterns` say which files are tests.
+- **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
+  epic alone only when its critic answers that the change can be undone and does not change the
+  architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,
+  `--structural yes|no` and `--why`, and an agent's `approve` without them is refused. Anything else
+  waits for a person, and `cerne next` lists, under `WAITING FOR YOU`, every card whose next move is
+  a person's (to approve, or to answer a question of its spec). A round recorded before this version
+  carries no answers: ask a critic and record it again. The round's file is read strictly. See `cerne guide "approval by impact"`.
+- **A note can take a star, and one the agent went looking for can be rated.** `cerne note feedback
+  <card> --star N-x,N-y` marks the notes without which the agent would have made a mistake or redone
+  work. A star is a help already, is worth 6 in the note's score (a help 5), comes first in edit and
+  command reminders, and shows beside the helps on the Dashboard, the Dreaming screen, `cerne note
+  show`, `cerne dream pending` and the `--json` of `cerne stats --knowledge`. The question of `cerne
+  feature complete` also lists, apart, the notes the card or a subagent read without cerne showing
+  them (search, the first three sources of `cerne ask`, by id), up to 10; a help in one counts for
+  the dreaming as a note the card missed. A subagent's rules ask it to say in its report which notes
+  helped. Repeating `--helped`, `--star` or `--noise` now adds the notes up, where only the last one
+  counted before.
+  **Upgrading:** run `cerne update` in a Claude Code project whose installed subagent script is old.
+  An older cerne on the same machine records a queued star as a plain help.
+
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
   terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
   the Ask screen shows the same; this machine records them, never the question or the answer, and
@@ -65,6 +95,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- `cerne room read` and `cerne room watch` no longer let the text of one participant read as an
+  event of another. Each event starts one line; the other lines of a message start with `  | `,
+  control characters are left out, and a nickname that could pass for an event or for another
+  nickname is shown in quotes. A message of one line prints as before (B-0207).
+- `cerne room pending`, `cerne room list`, the list a refused `cerne room close` prints, the
+  minutes and the note made from them no longer let the text of a participant add an item, a room
+  or a participant that does not exist. `room pending` and the refused close now name who raised an
+  item before its text, as in `I6 (from #6) [proposal: bob] <title> — <body>`; a script that reads
+  the author at the end of the line needs the new place (B-0208).
 - `cerne ui` no longer draws the clock of a pending handoff on a card while the
   session that recorded the handoff is still working on it: the origin work is
   active and that session wrote in its journal after the handoff, less than 2

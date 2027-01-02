@@ -100,7 +100,7 @@ func TestFeedbackWithSkipRefusedWritesNeither(t *testing.T) {
 		"no learnings to skip":   {[]string{"F-0009", "--helped", "N-0001", "--skip-learnings", "r"}, "no learnings items"},
 		"a subject refused":      {[]string{"F-0001", "--helped", "N-0001", "--about", "N-0001=zebra", "--skip-learnings", "r"}, "in --noise"},
 		"no reason":              {[]string{"F-0001", "--helped", "N-0001", "--skip-learnings", " "}, "wants the reason"},
-		"no note on either side": {[]string{"F-0001", "--skip-learnings", "r"}, "at least one note with --helped or --noise; with no note to name, run cerne feature learnings --skip F-0001 --reason \"<why>\""},
+		"no note on either side": {[]string{"F-0001", "--skip-learnings", "r"}, "at least one note with --helped, --star or --noise; with no note to name, run cerne feature learnings --skip F-0001 --reason \"<why>\""},
 	}
 	for name, c := range cases {
 		for _, wait := range []bool{true, false} {

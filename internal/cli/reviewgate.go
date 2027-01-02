@@ -211,7 +211,7 @@ func takeHeld(ctx projCtx, q *nextJSON) {
 			return true
 		})
 		if gate == project.GateReview && (g.Queue == "candidates" || g.Queue == "awaiting_reapproval") {
-			g.Action = "write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for"
+			g.Action = "write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for, when its change can be undone and is not structural"
 		}
 	}
 	q.Groups = slices.DeleteFunc(q.Groups, func(g nextGroupJSON) bool { return len(g.Features) == 0 })
@@ -232,6 +232,80 @@ func takeHeld(ctx projCtx, q *nextJSON) {
 		}
 		return cmp.Or(strings.Compare(x.Until, y.Until), x.At.Compare(y.At))
 	})
+}
+
+// nextWaiting is a card whose next move is a person's (F-0831).
+type nextWaiting struct {
+	store.Feature
+	Turn          app.Turn `json:"turn"` // nested: a card has its own reason field
+	ApprovalStale bool     `json:"approval_stale"`
+}
+
+// takeWaiting moves the cards that wait for a person out of the groups an
+// agent takes work from. It returns the event log it read for the rest of the
+// queue.
+func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature) ([]domain.Event, error) {
+	events, eventsErr := store.ReadEvents(ctx.repoDir)
+	turns := app.PersonTurns(ctx.repoDir, ctx.projDir, features, events)
+	for i := range q.Groups {
+		g := &q.Groups[i]
+		if g.Queue != "candidates" && g.Queue != "awaiting_reapproval" {
+			continue
+		}
+		g.Features = slices.DeleteFunc(g.Features, func(f nextFeature) bool {
+			turn, ok := turns[f.ID]
+			if ok {
+				q.WaitingForYou = append(q.WaitingForYou, nextWaiting{f.Feature, turn, f.ApprovalStale})
+			}
+			return ok
+		})
+	}
+	q.Groups = slices.DeleteFunc(q.Groups, func(g nextGroupJSON) bool { return len(g.Features) == 0 })
+	slices.SortFunc(q.WaitingForYou, func(a, b nextWaiting) int { return strings.Compare(a.ID, b.ID) })
+	return events, eventsErr
+}
+
+// personTurn is the turn of card id, for the next <id> whose step is the
+// agent's (F-0831); nil when it has none, or it cannot be read.
+func personTurn(ctx projCtx, id string) *app.Turn {
+	// The card and those above it: the rest of the board does not change its turn.
+	var features []store.Feature
+	seen := map[string]bool{}
+	for at := id; at != "" && !seen[at]; {
+		f, err := store.LoadFeature(ctx.repoDir, at)
+		if err != nil {
+			break
+		}
+		features, seen[at], at = append(features, f), true, f.Parent
+	}
+	events, err := store.ReadEvents(ctx.repoDir)
+	if err != nil {
+		return nil
+	}
+	if t, ok := app.PersonTurns(ctx.repoDir, ctx.projDir, features, events)[id]; ok {
+		return &t
+	}
+	return nil
+}
+
+// printWaiting is the WAITING FOR YOU group.
+func printWaiting(w io.Writer, cards []nextWaiting) bool {
+	if len(cards) == 0 {
+		return false
+	}
+	fmt.Fprintf(w, "WAITING FOR YOU (%d) — only a person moves these: tell them\n", len(cards))
+	for _, c := range cards {
+		fmt.Fprintf(w, "  %s  %s\n    %s\n", c.ID, c.Title, c.Turn.Text())
+		switch cmds := c.Turn.Commands; len(cmds) {
+		case 0:
+		case 1:
+			fmt.Fprintf(w, "    run: %s\n", cmds[0])
+		default:
+			fmt.Fprintf(w, "    run: '%s'\n", strings.Join(cmds, "' or '"))
+		}
+	}
+	fmt.Fprintln(w)
+	return true
 }
 
 // waitsInColumn reports a state whose card shows what it waits for.

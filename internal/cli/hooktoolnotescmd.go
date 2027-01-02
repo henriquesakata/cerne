@@ -381,17 +381,22 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix 
 }
 
 // firstThree is the first 3 of notes. Past 3, the ones that helped a delivered
-// card in a context there takes come first (F-0748).
+// card in a context there takes come first (F-0748), the starred ahead of them
+// (F-0824).
 func firstThree[T any](repoDir string, notes []T, id func(T) string, there func(context string) bool) []T {
 	if len(notes) <= 3 {
 		return notes
 	}
 	helped := app.NotesThatHelped(repoDir, there)
 	first := func(n T) int {
-		if helped[id(n)] {
+		starred, ok := helped[id(n)]
+		switch {
+		case starred:
 			return 0
+		case ok:
+			return 1
 		}
-		return 1
+		return 2
 	}
 	out := slices.Clone(notes)
 	slices.SortStableFunc(out, func(a, b T) int { return first(a) - first(b) })

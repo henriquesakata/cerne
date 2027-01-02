@@ -162,7 +162,8 @@ func TestNotesThatHelped(t *testing.T) {
 	}
 	say("F-0009", "N-0001,N-0002", `{"N-0001":["bash:git tag"],"N-0002":["component:cli"]}`)
 	got := NotesThatHelped(repo, func(c string) bool { return c == "bash:git tag" })
-	if !got["N-0001"] || got["N-0002"] {
+	starred, ok := got["N-0001"] // present: it helped; true: with a star (F-0824)
+	if _, other := got["N-0002"]; !ok || starred || other {
 		t.Errorf("got %v", got)
 	}
 }

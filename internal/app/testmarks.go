@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -128,7 +129,8 @@ type objectEntry struct {
 }
 
 // objectMarks is the marks of the test files names, whose contents are the git
-// objects beside them, asking git only for the objects not stored.
+// objects beside them, asking git only for the objects not stored. What is
+// read depends on the name's extension too (F-0833), so both are the key.
 func objectMarks(projDir string, cfg project.Config, names, objects []string) (lint.TestIndex, error) {
 	cache, stamp, ok := lintReuseAt(cfg)
 	kept := storedObjects{}
@@ -141,14 +143,18 @@ func objectMarks(projDir string, cfg project.Config, names, objects []string) (l
 	if kept.Objects == nil {
 		kept = storedObjects{Stamp: stamp, Objects: map[string]objectEntry{}}
 	}
-	changed, err := kept.read(projDir, objects)
+	keys := make([]string, len(objects))
+	for i, o := range objects {
+		keys[i] = o + path.Ext(names[i])
+	}
+	changed, err := kept.read(projDir, keys)
 	if err != nil {
 		return lint.TestIndex{}, err
 	}
 	var idx lint.TestIndex
 	for i, name := range names { // named from the root they were found under, as the disk scan does
 		idx.Files++
-		for _, m := range kept.Objects[objects[i]].Marks {
+		for _, m := range kept.Objects[keys[i]].Marks {
 			m.File = name
 			idx.Marks = append(idx.Marks, m)
 		}
@@ -161,12 +167,13 @@ func objectMarks(projDir string, cfg project.Config, names, objects []string) (l
 	return idx, nil
 }
 
-// read adds the objects not stored yet, marks the others used and drops what
-// went objectMaxAge unused; changed says whether any of that happened.
-func (s storedObjects) read(projDir string, objects []string) (changed bool, err error) {
+// read adds the keys (object and extension) not stored yet, marks the others
+// used and drops what went objectMaxAge unused; changed says whether any of
+// that happened.
+func (s storedObjects) read(projDir string, keys []string) (changed bool, err error) {
 	now := marksNow()
 	var missing []string
-	for _, o := range objects {
+	for _, o := range keys {
 		e, ok := s.Objects[o]
 		switch {
 		case !ok:
@@ -179,12 +186,16 @@ func (s storedObjects) read(projDir string, objects []string) (changed bool, err
 	slices.Sort(missing)
 	missing = slices.Compact(missing)
 	if len(missing) > 0 {
-		blobs, err := readBlobs(projDir, missing)
+		objects := make([]string, len(missing))
+		for i, k := range missing {
+			objects[i], _, _ = strings.Cut(k, ".") // an object id has no dot
+		}
+		blobs, err := readBlobs(projDir, objects)
 		if err != nil {
 			return false, err
 		}
 		for i, o := range missing {
-			s.Objects[o] = objectEntry{now, lint.ParseTestMarks("", string(blobs[i]))}
+			s.Objects[o] = objectEntry{now, lint.ParseTestMarks(o, string(blobs[i]))}
 		}
 		changed = true
 	}

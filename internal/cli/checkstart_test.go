@@ -62,7 +62,7 @@ func TestStartAnnouncesWithoutChangingTheCard(t *testing.T) {
 		"spec review": {
 			card:  func(t *testing.T, projDir string) string { return reviewCard(t, projDir, "Grava", reviewedSpecBody) },
 			event: "feature.spec_review_started",
-			says:  []string{"a critic is reading the spec", "cerne spec review F-0001 --verdict approve|request-changes --file <findings.md>"},
+			says:  []string{"a critic is reading the spec", "cerne spec review F-0001 --verdict approve|request-changes --reversible yes|no --structural yes|no [--why \"<reason>\"] --file <findings.md>"},
 		},
 	} {
 		t.Run(verb, func(t *testing.T) {

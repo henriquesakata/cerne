@@ -162,7 +162,7 @@ export default function DashboardNotes({ history, since: from = '', until = '', 
             title: n.title,
             value: n[side],
             seg: seg(side),
-            text: m.counts(n.helped, n.noise),
+            text: m.counts(n.helped, n.noise, n.starred),
           }))}
         />
       </>

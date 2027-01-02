@@ -353,7 +353,7 @@ export type DocWrite = {
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
 // O que só a revisão da spec cobra para aprovar (F-0810).
-export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'incomplete-spec' | 'untagged' | 'capability-missing'
+export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'impact' | 'impact-unanswered' | 'incomplete-spec' | 'untagged' | 'capability-missing'
 
 export type ApproveImpediment = {
   code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed' | MissingCode
@@ -3545,7 +3545,7 @@ export interface DreamProposal {
   stale_why?: 'inactive' | 'changed' | 'helped' | 'check-open' | 'flow-off' // set: it cannot be accepted now: a note changed, a card of a check holds it, or the feature flow is off
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
   // the two lists name them
-  notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; feedback?: { context: string; helped: number; noise: number }[] }[]
+  notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; starred?: number; feedback?: { context: string; helped: number; noise: number; starred?: number }[] }[]
   chars_before?: number // the text of the notes it changes (F-0739); absent when none changes or opens
   unmeasured?: boolean // this machine recorded no delivery, so the zeros say nothing
   cited_files?: string[]
@@ -3697,7 +3697,7 @@ export type NotesWeek = {
   // helped_notes and noise_notes are absent on a server before F-0817
   answers: { cards: number; helped: number; noise: number; helped_notes?: number; noise_notes?: number } | null
 }
-export type NoteRank = { id: string; title: string; helped: number; noise: number }
+export type NoteRank = { id: string; title: string; helped: number; noise: number; starred?: number }
 // the two lists are absent on a server before F-0817
 export type NotesHistory = { weeks: NotesWeek[]; answers_since: string; top_helped?: NoteRank[]; top_noise?: NoteRank[] }
 export type DashboardReport = {

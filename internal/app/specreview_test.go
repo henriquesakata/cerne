@@ -46,7 +46,7 @@ func reviewSHA(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(
 func TestSpecReviewState(t *testing.T) {
 	same, old := reviewSHA(reviewSpec), "0badc0de"
 	agent := func(at, sha, tail, findings string) string {
-		return "# Spec review\n\nRodada: " + at + " · spec sha256:" + sha + tail + "\n\n---\n\n" + findings + "\n"
+		return "# Spec review: T (F-0001)\n\npreamble\n\nRodada: " + at + " · spec sha256:" + sha + tail + "\n\n---\n\n" + findings + "\n"
 	}
 	screen := "# Roast\n\nRodada: 2026-12-28T18:02:00Z · spec sha256:" + same + " — x\n\n## C\n\nfine\n"
 	for _, c := range []struct {

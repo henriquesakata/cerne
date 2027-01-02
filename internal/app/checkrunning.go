@@ -126,7 +126,7 @@ func AnswerCommand(kind, id string) string {
 	if kind == KindBugCheck {
 		return verifyTemplate(id)
 	}
-	return "cerne spec review " + id + " --verdict approve|request-changes --file <findings.md>"
+	return "cerne spec review " + id + ` --verdict approve|request-changes --reversible yes|no --structural yes|no [--why "<reason>"] --file <findings.md>`
 }
 
 // startCommand is what announces the check or the read of kind on card id.
@@ -137,10 +137,19 @@ func startCommand(kind, id string) string {
 	return "cerne spec review " + id + " --start"
 }
 
+// HandOver is what to give the agent of kind besides its task: the two
+// questions of approval by impact, for a spec critic (F-0831).
+func HandOver(kind string) string {
+	if kind != KindSpecReview {
+		return ""
+	}
+	return ", hand the critic '" + impactGuide + "' to answer"
+}
+
 // AnnounceAsk tells whoever starts the agent of kind to announce it first.
 func AnnounceAsk(kind, id string) string {
 	return "announce it first, yourself, with '" + startCommand(kind, id) +
-		"' (optional: the card then shows it running; if that fails, start the agent anyway)"
+		"' (optional: the card then shows it running; if that fails, start the agent anyway)" + HandOver(kind)
 }
 
 // RunningOn is what is in progress on card f, read from the log of repoDir.
