@@ -92,7 +92,7 @@ A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/
 When you acquire knowledge worth keeping, route it by **who it belongs to**, not by reflex:
 
 - **Durable, team-relevant project knowledge → `cerne note new`.** Gotchas, invariants, hard-won conventions, "why X and not Y" — anything a teammate or your own agent on another machine would need.
-- **Personal or machine-specific knowledge → stays in local Claude Code memory, never pushed.** Who you are and how you like to work (`user`/`feedback`-class) is personal — sharing it imposes one person's style on the team. **Machine-specific** facts are worse, so leave them local: reference/notes-and-knowledge.md, *Why machine-specific memory stays local*.
+- **Personal or machine-specific knowledge → stays in local Claude Code memory, never pushed.** Who you are and how you like to work (`user`/`feedback`-class) is personal — sharing it imposes one person's style on the team. **Machine-specific** facts are worse, so leave them there: reference/notes-and-knowledge.md, *Why machine-specific memory stays local*.
 - **When in doubt, ask:** would this still be true and useful for a different person on a different machine? If yes, it is a note. If it only holds for *you* or *this box*, keep it local. Never bulk-sync memory into cerne — the boundary requires this per-item judgment.
 - **Guidance → note, source → reference.** A note says what to do; its source is a reference the note points to (`--informs N-NNNN`), never pasted in; glossary: `cerne note forbid`: `reference/notes-and-knowledge.md`.
 
