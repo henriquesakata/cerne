@@ -1272,7 +1272,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, agent, rel, suffix string)
 	if app.MarkFileNotesSeen(cacheDir, sess, agent, ids) != nil {
 		return "", nil
 	}
-	app.RecordHookDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, agent, ids, nil)
+	app.RecordHookDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, agent, ids, editContexts(rel, shown))
 	mark := project.UnreviewedMark(projDir)
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", rel, suffix)

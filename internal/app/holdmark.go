@@ -243,17 +243,28 @@ func (h CardHandoff) Line() string { return "handoff pending: " + h.ID + " — "
 // with its origin work open or closed: none for a card some active work holds
 // without one. The handoffs are read once, and the works only when one pends.
 func CardHandoffs(repoDir string) (map[string]CardHandoff, error) {
+	return cardHandoffs(repoDir, func(store.Work, store.Handoff) bool { return false })
+}
+
+// ScreenHandoffs is CardHandoffs as the board draws it (B-0205): a work whose
+// giver session continues at now counts as an active one with no handoff. The
+// terminal keeps CardHandoffs: a new session has to see the HO- at once.
+func ScreenHandoffs(repoDir string, now time.Time) (map[string]CardHandoff, error) {
+	return cardHandoffs(repoDir, func(w store.Work, h store.Handoff) bool { return SessionContinues(repoDir, w, h, now) })
+}
+
+func cardHandoffs(repoDir string, continues func(store.Work, store.Handoff) bool) (map[string]CardHandoff, error) {
 	all, err := store.LoadAllHandoffs(repoDir)
 	if err != nil {
 		return nil, err
 	}
 	newest := map[string]store.Handoff{}
-	passed := map[string]bool{} // works with a pending handoff
+	passed := map[string]store.Handoff{} // by work with a pending handoff
 	for _, h := range all {
 		if h.State != domain.HandoffPending {
 			continue
 		}
-		passed[h.FromWork] = true
+		passed[h.FromWork] = h
 		for _, ref := range h.Refs {
 			if !h.CreatedAt.Before(newest[ref].CreatedAt) {
 				newest[ref] = h
@@ -268,7 +279,8 @@ func CardHandoffs(repoDir string) (map[string]CardHandoff, error) {
 		return nil, err
 	}
 	for _, w := range works {
-		if w.State == domain.WorkActive && !passed[w.ID] {
+		h, handed := passed[w.ID]
+		if w.State == domain.WorkActive && (!handed || continues(w, h)) {
 			for _, ref := range w.Refs {
 				delete(newest, ref)
 			}

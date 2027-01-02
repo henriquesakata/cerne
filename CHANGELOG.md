@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
+  terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
+  the Ask screen shows the same; this machine records them, never the question or the answer, and
+  Agent usage charts them by model. The new `ask.model` setting (Settings, group AI; only a person
+  changes it) chooses the model `ask` alone requests, and switching the AI mode in Settings clears it.
+  On `claude-cli`, a failure now shows the reason the CLI gave in its JSON output.
 - **What each model and effort cost in each role.** The Costs screen compares, per role (builder,
   critic, judge, main thread) and within one level, the cards each model and effort did, next to their
   rework, agent time, critic findings and judge defeats; `cerne cost compare --role <role>` gives the
@@ -26,6 +32,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   decides who may act, holds a secret or deletes, and `cerne guide "spec review"`
   gains a seventh point that leads to `cerne guide "security review"`. A
   security finding names who attacks, where they get in and what they gain.
+- **A note that was noise only because it came too early still arrives at its moment.** Noise from
+  a card that the file or command reminder did not bring the note to (package, start list, prompt
+  reminder, a search) now counts in the note's score only. It no longer stops the reminders, lists a
+  rule to change, or puts the note in `cerne dream --notes --due`, whose request separates the two.
+  The file reminder records `edit:<file>` for a note that declares the file, and `cerne note show`
+  says how much noise came at the moment and how much before it. Noise on a note with no `edit:`
+  or `bash:` condition counts as before.
+  ([#739](https://github.com/henriquesakata/cerne/pull/739))
 - `cerne guide "spec review"` says how to open the spec critic, so it does not
   inherit the session's effort: the project's reviewer if it sets one, else a
   model and effort you pick, from medium. The refusal after a request for
@@ -43,6 +57,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- `cerne ui` no longer draws the clock of a pending handoff on a card while the
+  session that recorded the handoff is still working on it: the origin work is
+  active and that session wrote in its journal after the handoff, less than 2
+  hours ago. The terminal still names the handoff (B-0205).
 - **Note reminders come back after a compaction.** The compaction hook now
   clears what the reminders had shown, on Claude Code, Codex, Cursor and
   Copilot, with or without work bound to the session: command, file and

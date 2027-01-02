@@ -29,6 +29,10 @@ type PathNote struct {
 	updated    time.Time
 }
 
+// Declared reports a note that declares the path in an edit: trigger: its score
+// is above every citation's.
+func (n PathNote) Declared() bool { return n.Score > 3 }
+
 // NotesForPath lists the active notes citing rel (slash-separated, relative to
 // the repository root), most specific first; within a tier, the note citing it
 // in its title first, then by number of mentions, then newest first. It reads

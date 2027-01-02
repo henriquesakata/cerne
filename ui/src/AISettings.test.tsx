@@ -500,7 +500,7 @@ describe('AISettings (F-0414)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Voltar à detecção automática' }))
     await waitFor(() => expect(unsetSetting).toHaveBeenCalledWith('llm.mode', 'project'))
     const calls = unsetSetting.mock.calls.map((c) => c[0])
-    expect(calls).toEqual(['llm.model', 'llm.provider', 'llm.base_url', 'llm.mode'])
+    expect(calls).toEqual(['llm.model', 'llm.provider', 'llm.base_url', 'ask.model', 'llm.mode'])
   })
 
   it('D2: ao usar uma chave de API, llm.mode é a última escrita', async () => {
@@ -555,5 +555,113 @@ describe('AISettings (F-0414)', () => {
     pick('Chave de API')
     fireEvent.click(screen.getByRole('button', { name: 'Testar Chave de API' }))
     expect(await screen.findByText(/OPENAI_API_KEY is set in the environment/)).toBeInTheDocument()
+  })
+})
+
+// F-0828 crit. 12, 13
+describe('AISettings ask.model (F-0828)', () => {
+  const byo = (over: Partial<LLMConfig> = {}) => cfg({ mode: 'byo-key', source: 'configured', key: { env: 'ANTHROPIC_API_KEY', set: true, source: 'env' }, ...over })
+
+  it('F-0828 crit. 12: switching to a subscription clears ask.model in the scope', async () => {
+    mount(noStored, 'host')
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar Gemini CLI' }))
+    await waitFor(() => expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'host'))
+  })
+
+  it('F-0828 crit. 12: switching to detection clears ask.model', async () => {
+    mount([reg('llm.mode', { stored: { project: 'gemini-cli' } }), ...noStored.slice(1)])
+    fireEvent.click(await screen.findByRole('button', { name: 'Voltar à detecção automática' }))
+    await waitFor(() => expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'project'))
+  })
+
+  it('F-0828 crit. 12: switching to an API key clears ask.model', async () => {
+    fetchLLMConfig.mockResolvedValue(cfg({ key: { env: 'ANTHROPIC_API_KEY', set: true, source: 'env' } }))
+    mount()
+    await screen.findByText(/Em uso:/)
+    pick('Chave de API')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar chave de API' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'project', 'byo-key'))
+    expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'project')
+  })
+
+  it('F-0828 crit. 12: saving the same API key mode and provider again keeps ask.model', async () => {
+    fetchLLMConfig.mockResolvedValue(byo())
+    mount()
+    await screen.findByText(/Em uso:/)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Modelo' }), { target: { value: 'claude-opus-4-8' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar chave de API' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'project', 'byo-key'))
+    expect(unsetSetting).not.toHaveBeenCalledWith('ask.model', 'project')
+  })
+
+  it('F-0828 crit. 13: the "Em uso" line never names ask.model', async () => {
+    fetchLLMConfig.mockResolvedValue(byo({ model: 'claude-opus-4-8', ask_model: 'haiku' }))
+    mount()
+    const line = await screen.findByText(/Em uso:/)
+    expect(line.closest('div')).toHaveTextContent('claude-opus-4-8')
+    expect(line.closest('div')).not.toHaveTextContent('haiku')
+  })
+})
+
+// F-0828 crit. 12: "the same mode" is the one the written scope stores, not the one in force.
+describe('AISettings ask.model by scope (F-0828)', () => {
+  const byo = (over: Partial<LLMConfig> = {}) => cfg({ mode: 'byo-key', source: 'configured', key: { env: 'ANTHROPIC_API_KEY', set: true, source: 'env' }, ...over })
+  const stored = (host: Record<string, string>, project: Record<string, string>) =>
+    ['llm.mode', 'llm.provider', 'llm.model', 'llm.base_url'].map((id) =>
+      reg(id, { stored: { ...(host[id] ? { host: host[id] } : {}), ...(project[id] ? { project: project[id] } : {}) } }),
+    )
+  const saveKey = async () => {
+    await screen.findByText(/Em uso:/)
+    pick('Chave de API')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar chave de API' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'host', 'byo-key'))
+  }
+
+  it('API key at Host over another stored mode clears it, though the project is already byo-key', async () => {
+    fetchLLMConfig.mockResolvedValue(byo())
+    mount(stored({ 'llm.mode': 'gemini-cli' }, { 'llm.mode': 'byo-key', 'llm.provider': 'anthropic' }), 'host')
+    await screen.findByText(/Em uso:/)
+    pick('Chave de API')
+    // The form shows the values in force, so the button needs a change to appear.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Modelo' }), { target: { value: 'claude-opus-4-8' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar chave de API' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'host', 'byo-key'))
+    expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'host')
+  })
+
+  it('saving at Host what Host already stores keeps it, though the project runs a CLI', async () => {
+    fetchLLMConfig.mockResolvedValue(cfg({ mode: 'gemini-cli', source: 'configured', key: { env: 'ANTHROPIC_API_KEY', set: true, source: 'env' } }))
+    mount(stored({ 'llm.mode': 'byo-key', 'llm.provider': 'anthropic' }, { 'llm.mode': 'gemini-cli' }), 'host')
+    await saveKey()
+    expect(unsetSetting).not.toHaveBeenCalledWith('ask.model', 'host')
+  })
+
+  it('API key at Host that stores no mode clears it, though the project is already byo-key', async () => {
+    fetchLLMConfig.mockResolvedValue(byo())
+    mount(stored({}, { 'llm.mode': 'byo-key', 'llm.provider': 'anthropic' }), 'host')
+    await screen.findByText(/Em uso:/)
+    pick('Chave de API')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Modelo' }), { target: { value: 'claude-opus-4-8' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar chave de API' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'host', 'byo-key'))
+    expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'host')
+  })
+
+  it('choosing at Host the CLI Host already stores keeps it', async () => {
+    fetchLLMConfig.mockResolvedValue(byo())
+    mount(stored({ 'llm.mode': 'gemini-cli' }, { 'llm.mode': 'byo-key' }), 'host')
+    fireEvent.click(await screen.findByRole('radio', { name: /Assinatura/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Usar Gemini CLI' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'host', 'gemini-cli'))
+    expect(unsetSetting).not.toHaveBeenCalledWith('ask.model', 'host')
+  })
+
+  it('choosing at Host a CLI Host does not store clears it', async () => {
+    fetchLLMConfig.mockResolvedValue(byo())
+    mount(stored({ 'llm.mode': 'claude-cli' }, { 'llm.mode': 'byo-key' }), 'host')
+    fireEvent.click(await screen.findByRole('radio', { name: /Assinatura/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Usar Gemini CLI' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'host', 'gemini-cli'))
+    expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'host')
   })
 })

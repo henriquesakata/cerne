@@ -75,7 +75,10 @@ func TestDueNotes(t *testing.T) {
 		"the same card twice":                 {note: subject, events: []domain.Event{noise(1, "F-0001"), noise(2, "F-0001")}},
 		"by component, with its own moment":   {note: edit, events: []domain.Event{noise(1, "F-0001", "component:cli"), noise(2, "F-0002", "component:cli")}},
 		"by component, with none":             {note: subject, events: []domain.Event{noise(1, "F-0001", "component:cli"), noise(2, "F-0002", "component:cli")}, waits: true},
-		"by component and by the file":        {note: edit, events: []domain.Event{noise(1, "F-0001", "component:cli", "path:a/x"), noise(2, "F-0002", "path:a/x")}, waits: true},
+		// F-0825 crit. 4: noise before the moment does not make a note wait.
+		"by component and the file reminder":  {note: edit, events: []domain.Event{noise(1, "F-0001", "component:cli", "edit:a/x"), noise(2, "F-0002", "bash:make")}, waits: true},
+		"by the package alone":                {note: edit, events: []domain.Event{noise(1, "F-0001", "path:a/x"), noise(2, "F-0002", "path:a/x")}},
+		"one before, one at its moment":       {note: edit, events: []domain.Event{noise(1, "F-0001", "link"), noise(2, "F-0002", "edit:a/x")}},
 		"missed on two":                       {note: subject, events: []domain.Event{helped(1, "F-0001", "search"), helped(2, "F-0002", "search")}, waits: true},
 		"missed on one and learned on other":  {note: subject, events: []domain.Event{helped(1, "F-0001", "search"), dreamEv(dueDay(2), "F-0002", eventLearningsTriaged, map[string]string{"covered_by": "N-0001"})}, waits: true},
 		"missed and learned on the same card": {note: subject, events: []domain.Event{helped(1, "F-0001", "search"), dreamEv(dueDay(2), "F-0001", eventLearningsTriaged, map[string]string{"covered_by": "N-0001"})}},
@@ -140,8 +143,8 @@ func dueFixture(t *testing.T) (repo, proj, cache string) {
 	later := time.Now().UTC().Add(time.Second)
 	day := int(later.Sub(dueT0).Hours()/24) + 2
 	dueSeed(t, repo, proj,
-		dueAnswer(day, "F-0001", "noise", "N-0001", "path:internal/cli/a.go"), dueAnswer(day, "F-0002", "noise", "N-0001", "path:internal/cli/a.go"),
-		dueAnswer(day, "F-0003", "helped", "N-0001", "path:internal/cli/b.go"), dueAnswer(day, "F-0004", "noise", "N-0001", "path:internal/cli/a.go"),
+		dueAnswer(day, "F-0001", "noise", "N-0001", "edit:internal/cli/a.go"), dueAnswer(day, "F-0002", "noise", "N-0001", "edit:internal/cli/a.go"),
+		dueAnswer(day, "F-0003", "helped", "N-0001", "edit:internal/cli/b.go"), dueAnswer(day, "F-0004", "noise", "N-0001", "link"),
 		dueAnswer(day, "F-0005", "helped", "N-0002", "search"), dueAnswer(day, "F-0006", "helped", "N-0002", "search"))
 	return repo, proj, cache
 }
@@ -165,7 +168,7 @@ func TestBuildDreamNotesDue(t *testing.T) {
 		t.Fatalf("pass = %+v, %d waiting", pass, waiting)
 	}
 	for _, want := range []string{"alpha body", "bravo body", "Cards: helped on 1 (F-0003), noise on 3", "Missed on: F-0005, F-0006",
-		"it showed up on triggers: none; components: cli", ": noise on F-0001, F-0002, F-0004; helped on F-0003\n",
+		"it showed up on triggers: none; components: cli", ": noise at its moment on F-0001, F-0002; noise before its moment on F-0004; helped on F-0003\n",
 		"edit:<path>", "subject: only", "Components the project uses: app, cli, ui", "Only the release matters.", "due-1.json", "left_out"} {
 		if !strings.Contains(request, want) {
 			t.Errorf("the request lacks %q", want)
@@ -236,7 +239,7 @@ func TestIngestDreamNotesDue(t *testing.T) {
 		t.Fatalf("NotesDue = %d, %v after the pass; want 0", n, err)
 	}
 	after := int(pass.At.Sub(dueT0).Hours()/24) + 1
-	dueSeed(t, repo, proj, dueAnswer(after, "F-0011", "noise", "N-0001", "path:internal/cli/a.go"), dueAnswer(after, "F-0012", "noise", "N-0001", "path:internal/cli/a.go"))
+	dueSeed(t, repo, proj, dueAnswer(after, "F-0011", "noise", "N-0001", "edit:internal/cli/a.go"), dueAnswer(after, "F-0012", "noise", "N-0001", "edit:internal/cli/a.go"))
 	if n, err := NotesDue(repo); err != nil || n != 1 {
 		t.Fatalf("NotesDue = %d, %v after new noise; want 1", n, err)
 	}

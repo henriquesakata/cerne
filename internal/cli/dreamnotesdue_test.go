@@ -20,7 +20,7 @@ func noisyNotes(t *testing.T, projDir, repoDir string, ids ...string) {
 	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		for i, id := range ids {
 			for c := range 2 {
-				ev := domain.NewEvent(fmt.Sprintf("F-%d%03d", c+1, i), "feature.note_feedback", map[string]string{"noise": id, "contexts": `{"` + id + `":["link"]}`}, "human")
+				ev := domain.NewEvent(fmt.Sprintf("F-%d%03d", c+1, i), "feature.note_feedback", map[string]string{"noise": id, "contexts": `{"` + id + `":["bash"]}`}, "human")
 				ev.At = time.Now().UTC()
 				if err := store.AppendEvent(repoDir, ev); err != nil {
 					return "", err

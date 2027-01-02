@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -44,8 +46,11 @@ func newAskCmd() *cobra.Command {
 		Use:   "ask <question>",
 		Short: "Q&A over current state, diving into history (LLM layer)",
 		Long: "Assembles the context (wiki + FTS index), current-first, each source tagged by " +
-			"state. In delegation mode (default) it prints the assembled prompt for the host agent " +
-			"to answer inline. Use --history to include superseded/obsolete entities (tagged). " +
+			"state. With no llm.mode set, the model is the subscription CLI found on PATH, and " +
+			"delegation when there is none. In delegation mode it prints the assembled prompt for the " +
+			"host agent to answer inline; in the other modes it prints the answer and says on stderr " +
+			"which model answered and the tokens. ask.model (cerne settings, owner only) chooses the " +
+			"model of ask alone. Use --history to include superseded/obsolete entities (tagged). " +
 			"To save tokens: --max-sources N (limits the number of sources), --max-snippet N (truncates each " +
 			"snippet), --no-preamble (omits the answer instruction), --json (emits just the sources, structured). " +
 			"With semantic search on, --warm takes no question and embeds every passage still without a vector, " +
@@ -141,29 +146,56 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 
 	prompt := ask.BuildAskPrompt(store.DocsLanguage(ctx.repoDir), query, snippets, !opts.noPreamble)
 
-	// byo-key: call the Provider and print the answer. Delegation (default)
-	// prints the assembled prompt for the host agent to answer inline.
+	// A provider mode calls the model and prints the answer. Delegation
+	// (default) prints the assembled prompt for the host agent to answer inline.
 	if llm.ResolveMode(ctx.cfg.LLM.Mode) != llm.ModeDelegation {
-		// F-0346: a model failure (login, network, quota, missing key) must not
-		// lose the sources already found — fall back to the delegation output.
-		var answer string
-		prov, err := llm.NewProvider(ctx.cfg.LLM)
-		if err == nil {
-			answer, err = prov.Complete(cmd.Context(), ask.OneShotRule+prompt)
-		}
-		if errors.Is(err, context.Canceled) {
-			return err // Ctrl-C is not a model failure: scripts must see it
-		}
-		if err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "cerne ask: the model failed (%s); here are the sources to answer from\n", askFailureCause(err))
-			fmt.Fprint(out, prompt)
-			return nil
-		}
-		fmt.Fprintln(out, answer)
-		return nil
+		return answerAsk(cmd, ctx, prompt)
 	}
 	fmt.Fprint(out, prompt)
 	return nil
+}
+
+// answerAsk asks the model and prints its answer on stdout, then what it spent
+// on stderr and in the answer log (F-0828).
+func answerAsk(cmd *cobra.Command, ctx projCtx, prompt string) error {
+	// F-0346: a model failure (login, network, quota, missing key) must not
+	// lose the sources already found — fall back to the delegation output.
+	var answer string
+	var usage llm.Usage
+	model := project.AskModel(ctx.projDir)
+	prov, err := llm.NewAskProvider(ctx.cfg.LLM, model)
+	if err == nil {
+		answer, usage, err = llm.CompleteAsk(cmd.Context(), prov, ask.OneShotRule+prompt)
+	}
+	if errors.Is(err, context.Canceled) {
+		return err // Ctrl-C is not a model failure: scripts must see it
+	}
+	if err != nil {
+		from := ""
+		if model != "" { // outside the cut: it may be why, cerne cannot tell
+			from = fmt.Sprintf("; the model asked for, %q, comes from ask.model", model)
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne ask: the model failed (%s)%s; here are the sources to answer from\n", askFailureCause(err), from)
+		fmt.Fprint(cmd.OutOrStdout(), prompt)
+		return nil
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), answer)
+	fmt.Fprintf(cmd.ErrOrStderr(), "cerne ask: answered by %s\n", spentLine(usage))
+	app.RecordAnswer(filepath.Dir(ctx.repoDir), time.Now(), "cli", usage)
+	return nil
+}
+
+// spentLine is the model and the tokens of one answer; no tokens reported is
+// "not measured", never zero.
+func spentLine(u llm.Usage) string {
+	model := u.Model
+	if model == "" {
+		model = "an unknown model"
+	}
+	if u.InputTokens+u.OutputTokens == 0 {
+		return model + " (tokens not measured)"
+	}
+	return fmt.Sprintf("%s (%d input tokens with cache, %d output tokens)", model, u.InputTokens, u.OutputTokens)
 }
 
 // askFailureCause is the first non-empty line of err, trimmed and cut to 200

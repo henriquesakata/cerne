@@ -255,7 +255,7 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 			continue
 		}
 		item := activeWorkItem{ID: w.ID, Actor: w.Actor}
-		if h, ok := hos[w.ID]; ok {
+		if h, ok := hos[w.ID]; ok && !app.SessionContinues(repoDir, w, h, time.Now()) {
 			item.Handoff = &pendingHandoff{ID: h.ID, At: h.CreatedAt.UTC().Format(time.RFC3339), Next: h.Next}
 		}
 		if w.Session != "" {
@@ -383,7 +383,7 @@ type cardHandoff struct {
 // they wait for: candidate, approved and in development. features is every card
 // of the project: a queue is counted on them. Best effort, like the board.
 func cardHandoffs(repoDir string, features []store.Feature) map[string]cardHandoff {
-	all, _ := app.CardHandoffs(repoDir)
+	all, _ := app.ScreenHandoffs(repoDir, time.Now())
 	open := map[string]domain.FeatureState{}
 	for _, f := range features {
 		if f.State == domain.StateCandidate || f.State == domain.StateApproved || f.State == domain.StateInDevelopment {
@@ -1131,6 +1131,17 @@ type askResponse struct {
 	Sources       []askSource `json:"sources"`
 	// F-0809: ideas on the subject, never among the sources.
 	Ideas *app.IdeaNotice `json:"ideas,omitempty"`
+	// F-0828: which model answered and what it spent.
+	Usage *askUsage `json:"usage,omitempty"`
+}
+
+// askUsage is the spend of one answer; Measured false means the provider
+// reported no tokens, so the zeros are no measure.
+type askUsage struct {
+	Model        string `json:"model"`
+	Measured     bool   `json:"measured"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
 }
 
 // handleAsk answers a natural-language question over the wiki for a human in
@@ -1175,17 +1186,33 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		writeJSON(w, http.StatusOK, askResponse{Answered: false, NeedsProvider: true, Sources: sources, Ideas: ideas})
 		return
 	}
-	prov, err := llm.NewProvider(cfg.LLM)
+	prompt := ask.OneShotRule + ask.BuildAskPrompt(store.DocsLanguage(repoDir), query, snips, true)
+	answerAsk(w, r, repoDir, cfg.LLM, project.AskModel(projDir), prompt, askResponse{Answered: true, Sources: sources, Ideas: ideas})
+}
+
+// answerAsk calls the model for the Ask screen and answers resp with its reply
+// and what it spent, recorded on this machine only (F-0828).
+func answerAsk(w http.ResponseWriter, r *http.Request, repoDir string, cfg project.LLMConfig, model, prompt string, resp askResponse) {
+	var answer string
+	var u llm.Usage
+	prov, err := llm.NewAskProvider(cfg, model)
+	if err == nil {
+		answer, u, err = llm.CompleteAsk(r.Context(), prov, prompt)
+	}
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		body := errorBody(err.Error())
+		if model != "" { // the screen says so apart from the cut error text
+			body["ask_model"] = model
+		}
+		writeJSON(w, http.StatusInternalServerError, body)
 		return
 	}
-	answer, err := prov.Complete(r.Context(), ask.OneShotRule+ask.BuildAskPrompt(store.DocsLanguage(repoDir), query, snips, true))
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
+	if !servedRemotely(r) {
+		app.RecordAnswer(filepath.Dir(repoDir), time.Now(), "ui", u)
 	}
-	writeJSON(w, http.StatusOK, askResponse{Answered: true, Answer: answer, Sources: sources, Ideas: ideas})
+	resp.Answer = answer
+	resp.Usage = &askUsage{u.Model, u.InputTokens+u.OutputTokens > 0, u.InputTokens, u.OutputTokens}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // generateDiagramRequest is the POST /api/features/{id}/diagram body: an

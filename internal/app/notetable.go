@@ -16,7 +16,7 @@ import (
 //	3  it holds in every card: arrives
 //	4  it has about:, and nothing at hand deals with it: held
 //	5  it is only for its subject and came by component or text: held
-//	6  at the file or command that brought it: arrives, unless rejected and no rule
+//	6  at the file or command that brought it: arrives, unless rejected (by noise at its moment) and no rule
 //	7  a rule with no edit: or bash: condition: arrives
 //	8  its score is not above scoreBar: held
 //	9  else: arrives
@@ -71,15 +71,24 @@ type noteTable struct {
 
 // noteRating is what the delivered cards say of one note: how many it helped,
 // how many got it since its last change and cited it neither way, and the ones
-// that called it noise since then.
+// that called it noise since then, Early being those before its moment
+// (F-0825). The average takes every one of them.
 type noteRating struct {
 	Helped  int      `json:"helped,omitempty"`
 	Uncited int      `json:"uncited,omitempty"`
 	Noise   []string `json:"noise,omitempty"`
+	Early   []string `json:"early,omitempty"`
 }
 
-// rejected reports a note nobody was helped by and rejectedAt cards called noise.
-func (r noteRating) rejected() bool { return r.Helped == 0 && len(r.Noise) >= rejectedAt }
+// timed are the noise answers that count against the note at its file or
+// command: all but the ones before its moment.
+func (r noteRating) timed() []string {
+	return slices.DeleteFunc(slices.Clone(r.Noise), func(c string) bool { return slices.Contains(r.Early, c) })
+}
+
+// rejected reports a note nobody was helped by and rejectedAt cards called noise
+// at its moment.
+func (r noteRating) rejected() bool { return r.Helped == 0 && len(r.timed()) >= rejectedAt }
 
 // uncited reports a note nobody was helped by and uncitedAt cards got and cited
 // neither way.
