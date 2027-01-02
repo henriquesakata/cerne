@@ -124,6 +124,9 @@ func TestDreamRequestsSayWhenTheNoiseCame(t *testing.T) {
 	if !strings.Contains(request, ": noise at its moment on F-0001, F-0002; noise before its moment on F-0004; helped on F-0003\n") {
 		t.Errorf("the line does not separate them:\n%s", request)
 	}
+	if !strings.Contains(request, "Noise before its moment is listed there and did not put it here") {
+		t.Error("the request says the noise before the moment put the note in the pass")
+	}
 	_, whole, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +135,12 @@ func TestDreamRequestsSayWhenTheNoiseCame(t *testing.T) {
 		for _, want := range []string{"Noise at its moment", "narrow it", "Noise before its moment", "neither the condition nor the components"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("the request lacks %q", want)
+			}
+		}
+		// No other sentence asks for a change over noise that came before the moment.
+		for _, sentence := range strings.FieldsFunc(text, func(r rune) bool { return r == '.' || r == '\n' }) {
+			if strings.Contains(sentence, "Propose") && strings.Contains(sentence, "noise") && !strings.Contains(sentence, "noise at its moment") {
+				t.Errorf("asks for a change over any noise: %q", sentence)
 			}
 		}
 	}

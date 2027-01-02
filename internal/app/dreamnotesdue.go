@@ -338,7 +338,7 @@ const dreamDueCriterion = `Read each note below whole and open the code it talks
 `
 
 // dreamDueReading is how to read what the request says of each note.
-const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
+const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. Noise before its moment is listed there and did not put it here. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
 - A note with no edit: or bash: condition has no moment: noise in a context means it showed up where it did not serve, so take that context out. Keep every context where it helped.
 - A card that missed the note, or learned again what it says, shows a moment the note does not cover: add it.
 - A line "Until <date> it showed up on" is a place the note already left. Do not propose to go back to it, unless the answers since then show that leaving it was the mistake, and then say so in "reason".
