@@ -648,7 +648,12 @@ export type DreamResult = {
   checks_done?: number
   retired_after_check?: number
 }
+// ModelAnswers is what one model answered to cerne ask in the period (F-0828);
+// unmeasured answers reported no tokens, model '' is unknown.
+export type ModelAnswers = { model: string; measured: number; unmeasured: number; input_tokens: number; output_tokens: number }
+
 export type UsageReport = {
+  answers?: ModelAnswers[] // absent on an older server
   dream?: DreamReport | null // nenhuma passada ainda (F-0731)
   days: number
   since: string
@@ -2088,6 +2093,8 @@ export type AskAnswer = {
   answer?: string
   sources: AskSource[]
   ideas?: IdeaNotice
+  // F-0828: which model answered; measured false: the provider sent no tokens.
+  usage?: { model: string; measured: boolean; input_tokens: number; output_tokens: number }
 }
 
 // ask pergunta em linguagem natural sobre o estado vigente; a resposta vem do
@@ -2098,7 +2105,11 @@ export async function ask(query: string, history: boolean): Promise<AskAnswer> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, history }),
   })
-  if (!r.ok) throw new Error(await errorMessage(r))
+  if (!r.ok) {
+    // F-0828: a failure with ask.model set also names the model it came from.
+    const body = (await r.json().catch(() => ({}))) as { error?: string; ask_model?: string }
+    throw Object.assign(new Error(body.error ?? `HTTP ${r.status}`), { askModel: body.ask_model })
+  }
   return (await r.json()) as AskAnswer
 }
 
@@ -2481,6 +2492,8 @@ export type LLMConfig = {
   clis?: { name: string; mode: LLMMode; found: boolean }[]
   provider: string
   model: string
+  // F-0828: the model of ask.model, the one `ask` alone requests.
+  ask_model?: string
   base_url: string
   key?: LLMKeyStatus
   keys?: Record<string, LLMKeyStatus>

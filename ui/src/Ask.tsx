@@ -16,7 +16,8 @@ function AILine() {
 
   useEffect(() => {
     fetchLLMConfig()
-      .then((c) => setLine(describeLLM(c, t.ai)))
+      // The model ask will request: ask.model when set (F-0828).
+      .then((c) => setLine(describeLLM(c.ask_model ? { ...c, model: c.ask_model } : c, t.ai)))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
   }, [t.ai])
 
@@ -72,14 +73,26 @@ function Sources({ sources }: { sources: AskSource[] }) {
   )
 }
 
+// Spent is which model answered and what it used; no tokens reported is "not
+// measured", never zero (F-0828).
+function Spent({ usage }: { usage: NonNullable<AskAnswer['usage']> }) {
+  const { t, lang } = useT()
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
+  const spent = usage.measured ? t.ask.spent(num(usage.input_tokens), num(usage.output_tokens)) : t.ask.notMeasured
+  return <p className="muted ask-spent">{t.ask.answeredBy(usage.model || t.ai.unknownModel, spent)}</p>
+}
+
 function AnswerView({ result }: { result: AskAnswer }) {
   const { t } = useT()
   return (
     <>
       {result.answered ? (
-        <article className="doc ask-answer">
-          <Markdown>{result.answer ?? ''}</Markdown>
-        </article>
+        <>
+          <article className="doc ask-answer">
+            <Markdown>{result.answer ?? ''}</Markdown>
+          </article>
+          {result.usage && <Spent usage={result.usage} />}
+        </>
       ) : (
         <p className="ask-notice">
           {t.ask.notice1}<strong>{t.ask.noticeMode}</strong>
@@ -99,6 +112,7 @@ export default function Ask() {
   const [history, setHistory] = useState(false)
   const [result, setResult] = useState<AskAnswer | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [askModel, setAskModel] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const { t } = useT()
 
@@ -115,6 +129,7 @@ export default function Ask() {
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : String(err))
+        setAskModel((err as { askModel?: string }).askModel)
         setBusy(false)
       })
   }
@@ -148,7 +163,9 @@ export default function Ask() {
       {busy && <p className="status">{t.ask.querying}</p>}
       {error && (
         <div className="ask-failure" role="alert">
-          <FailureView lead={t.ask.askError('')} raw={error} fixLabel={t.ai.copyFix} details={t.ai.details} />
+          <FailureView lead={t.ask.askError('')} raw={error} fixLabel={t.ai.copyFix} details={t.ai.details}>
+            {askModel && <p>{t.ask.askedModel(askModel)}</p>}
+          </FailureView>
           <a href="#/settings/ai">{t.ai.testInSettings}</a>
         </div>
       )}
